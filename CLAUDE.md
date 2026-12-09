@@ -11,6 +11,7 @@ An adaptive quiz: a player sees a face from the KDEF dataset and picks one of 7 
 - Everything lives in Postgres, including the images. On first startup (empty `images` table) the server loads them from `KDEF_DIR`.
 - **KDEF images are licensed for non-commercial research. Never commit them** (`.gitignore` blocks `*.jpg` outside test fixtures). `seed/angles.csv` is metadata only.
 - The Plex host (`plex.lan`) is deployed with `scripts/deploy-plex.sh` (compose project `kdef-plex`, port 8088, photos on a read-only NFS mount at `/mnt/brenn`; it never runs sudo or deletes the volume). → [`docs/deploy-plex.md`](docs/deploy-plex.md)
+- Public access: `infra/cloudflare` (Terraform, HCP Terraform workspace `kdef-cloudflare`) gives the Plex deploy a public hostname through its own Cloudflare Tunnel `kdef-home`, behind a Cloudflare Access email allow-list. The WifiHaven tunnel on the same host is separate and not managed here. `.github/workflows/cloudflare.yml` plans on PRs and applies on merge. → [`infra/cloudflare/README.md`](infra/cloudflare/README.md)
 - A Render deploy may come later. Keep config env-driven and do not depend on a filesystem once the images are seeded.
 
 ## Layout
@@ -22,6 +23,7 @@ An adaptive quiz: a player sees a face from the KDEF dataset and picks one of 7 
 | `web/` | React 18, Vite, TypeScript, Tailwind 3, @tanstack/react-query 5, react-router 7. |
 | `db/migrations/` | `V<n>__<name>.sql`, applied at boot by `server/src/db/migrate.ts`. |
 | `seed/` | `angles.csv` (`emotion,filename,angle`), a camera-angle manifest produced by `scripts/classify-angles.sh` (MediaPipe FaceMesh yaw, run in Docker). `half_left` = the face is turned toward the image's left (the nose points at the left edge); `half_right` = toward the image's right; `frontal` = the photo with the smallest |yaw| of the three per subject and emotion (and clearly near zero); `unknown` = not confidently labelled. Read at first startup by `server/src/seed/`, which treats it as the expected inventory: a manifest entry with no file fails seeding (nothing is inserted). `SEED_MANIFEST` overrides the path, e.g. for fixture sets. |
+| `infra/cloudflare/` | Terraform for the Cloudflare Tunnel, DNS record and Access app in front of the Plex deploy. |
 | `docker/`, `docker-compose.yml` | Image and local stack (Postgres on host port 55432). |
 
 ## Running

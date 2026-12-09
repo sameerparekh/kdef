@@ -1,0 +1,107 @@
+name: Cloudflare Terraform
+
+# Plans infra/cloudflare on PRs and applies it on merge to main.
+#
+# State and its lock live in HCP Terraform (the `cloud {}` block in
+# infra/cloudflare/main.tf); the workspace runs in Local execution mode, so
+# plan/apply run here with the Cloudflare token from repo secrets.
+#
+# Repo settings this needs (infra/cloudflare/README.md):
+#   secret   TF_API_TOKEN           HCP Terraform API token
+#   secret   CLOUDFLARE_API_TOKEN   scoped Cloudflare token
+#   secret   TF_VAR_ACCESS_EMAILS   JSON list of allowed emails
+#   variable CLOUDFLARE_ACCOUNT_ID  Cloudflare account ID
+#   variable TF_CLOUD_ORGANIZATION  HCP Terraform organization
+#
+# A missing setting fails the run with a list of what is missing; it is never
+# a silent skip (docs/process/no-dark-by-default.md). PRs from forks get no
+# secrets, so for them only fmt + validate run.
+
+on:
+  pull_request:
+    paths:
+      - 'infra/cloudflare/**'
+      - '.github/workflows/cloudflare.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/cloudflare/**'
+      - '.github/workflows/cloudflare.yml'
+  workflow_dispatch:
+
+# One plan/apply at a time against the shared state. Never cancel: killing
+# `terraform apply` mid-run can leave the HCP state lock held.
+concurrency:
+  group: cloudflare-terraform
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  TF_WORKSPACE: kdef-cloudflare
+  TF_CLOUD_ORGANIZATION: ${{ vars.TF_CLOUD_ORGANIZATION }}
+  TF_TOKEN_app_terraform_io: ${{ secrets.TF_API_TOKEN }}
+  CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+  TF_VAR_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+  TF_VAR_access_emails: ${{ secrets.TF_VAR_ACCESS_EMAILS }}
+
+defaults:
+  run:
+    working-directory: infra/cloudflare
+
+jobs:
+  validate:
+    name: fmt + validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: '1.15.3', terraform_wrapper: false }
+      - run: terraform fmt -check -diff -recursive
+      - run: |
+          terraform init -backend=false
+          terraform validate
+
+  plan:
+    name: Plan
+    needs: validate
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: '1.15.3', terraform_wrapper: false }
+      - name: Check settings
+        run: ../../.github/scripts/check-cloudflare-settings.sh
+      - run: terraform init
+      - name: terraform plan
+        run: |
+          set -o pipefail
+          terraform plan -no-color | tee plan.txt
+          {
+            echo '### Cloudflare plan'
+            echo '```'
+            # Sensitive values (the allow-list, the tunnel secret and token)
+            # are redacted by Terraform; the summary is public on this repo.
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: '1.15.3', terraform_wrapper: false }
+      - name: Check settings
+        run: ../../.github/scripts/check-cloudflare-settings.sh
+      - run: terraform init
+      - run: terraform apply -auto-approve

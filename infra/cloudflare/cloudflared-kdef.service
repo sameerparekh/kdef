@@ -1,0 +1,30 @@
+# systemd unit for kdef's own cloudflared connector (tunnel kdef-home).
+#
+# It runs next to WifiHaven's cloudflared, which `cloudflared service install`
+# put in /etc/systemd/system/cloudflared.service. That command only knows that
+# one unit name, so never run it for kdef: it would collide with WifiHaven's.
+# Install this file as /etc/systemd/system/cloudflared-kdef.service instead
+# (infra/cloudflare/README.md).
+#
+# The connector token is read from /etc/cloudflared/kdef.env (TUNNEL_TOKEN=...,
+# mode 0600, owned by root), so it never appears in `ps` or in this file.
+
+[Unit]
+Description=cloudflared connector for kdef (tunnel kdef-home)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+EnvironmentFile=/etc/cloudflared/kdef.env
+ExecStart=/usr/bin/cloudflared --no-autoupdate tunnel run
+Restart=on-failure
+RestartSec=5s
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

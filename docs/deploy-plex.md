@@ -63,4 +63,4 @@ Each deploy rebuilds the app image and leaves the previous one untagged, so disk
 - The share is mounted `ro` on the host and bind-mounted `:ro` into the container.
 - It replaces `~/kdef/src` only if that directory holds the `.deployed-sha` marker this script writes (or does not exist yet); otherwise it stops. `--dir` may not contain `.` or `..` components.
 - It touches only `~/kdef` and the `kdef-plex` compose project on the host. Other containers and mounts (`/mnt/media`, downloads, backups) are left alone.
-- The app has no authentication, so it is reachable by anything on the LAN at the port above.
+- The app has no authentication, so it is reachable by anything on the LAN at the port above. From outside the LAN it is reachable only through the Cloudflare Tunnel, behind a Cloudflare Access email allow-list ([`infra/cloudflare/README.md`](../infra/cloudflare/README.md)).
