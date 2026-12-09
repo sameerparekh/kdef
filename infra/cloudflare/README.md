@@ -4,7 +4,7 @@ This Terraform puts kdef, running on the home (Plex) server, on a public hostnam
 
 - **Tunnel** `kdef-home` (`tunnel.tf`), dedicated to kdef. It is remotely managed: its ingress (`hostname` → `http://localhost:<origin_port>`, everything else → 404) lives in Cloudflare, so the host only needs the connector token. The WifiHaven tunnel (`wifihaven-home`, in the wifihaven repo) on the same host is not touched by anything here.
 - **DNS**: a proxied CNAME `hostname` → `<tunnel-id>.cfargotunnel.com` (`tunnel.tf`).
-- **Access** (`access.tf`): a self-hosted Access app on `hostname` with one allow policy for the emails in `access_emails`. kdef itself has no passwords, so this is the only gate. Visitors get a one-time PIN by email unless another identity provider is set up in Zero Trust. Sessions last 30 days (`session_duration`).
+- **Access** (`access.tf`): a self-hosted Access app on `hostname` with one allow policy for the emails in `access_emails`. kdef itself has no passwords, so this is the only gate. Visitors log in with whatever login methods are enabled in Zero Trust → Settings → Authentication; enable **One-time PIN** there if it isn't already, so the allowed addresses get a code by email. Sessions last 30 days (`session_duration`).
 
 Not managed here: the zone, Zero Trust onboarding (already done for WifiHaven on the same account), the API tokens, and cloudflared on the host (below).
 
@@ -16,7 +16,7 @@ Not managed here: the zone, Zero Trust onboarding (already done for WifiHaven on
 | `account_id` | repo variable `CLOUDFLARE_ACCOUNT_ID` → `TF_VAR_account_id` |
 | `access_emails` | repo secret `TF_VAR_ACCESS_EMAILS` → `TF_VAR_access_emails`, a JSON list such as `["a@example.com","b@example.com"]` |
 
-`account_id` and `access_emails` stay out of the repo because it is public. `access_emails` is `sensitive`, so plans print it redacted.
+`account_id` and `access_emails` stay out of the repo because it is public. Both are `sensitive`, so plans print them redacted.
 
 `origin_port` is the port kdef publishes on the host: 8088 on the Plex host (`docs/deploy-plex.md`, `--port`). cloudflared runs on the host, so the origin is `localhost`.
 
@@ -72,7 +72,7 @@ Merge the PR; the `Apply` job creates the tunnel, DNS record and Access app.
 
 ## cloudflared on the host
 
-WifiHaven's connector was installed with `sudo cloudflared service install <token>`, which owns the unit name `cloudflared.service`. **Do not run `cloudflared service install` for kdef**: it targets the same unit and would replace or clash with WifiHaven's. Run kdef's connector as its own unit (recommended) or as a container. Two connectors on one host are fine; each picks its own free metrics port.
+WifiHaven's connector was installed with `sudo cloudflared service install <token>`, which owns the unit name `cloudflared.service`. **Do not run `cloudflared service install` for kdef**: it targets the same unit and would replace or clash with WifiHaven's. Run kdef's connector as its own unit (recommended) or as a container. Two connectors on one host are fine; each picks its own free metrics port. cloudflared also reads `/etc/cloudflared/config.yml` by default if it exists, so check it is absent (`ls /etc/cloudflared/`); WifiHaven's token-based install doesn't create one.
 
 Get the token on a machine with HCP access:
 
@@ -108,10 +108,10 @@ Type the token in an interactive shell with a leading space or `HISTCONTROL=igno
 ```sh
 docker run -d --name kdef-cloudflared --restart unless-stopped --network host \
   --env-file /etc/cloudflared/kdef.env \
-  cloudflare/cloudflared:latest tunnel --no-autoupdate run
+  cloudflare/cloudflared:<version> tunnel --no-autoupdate run
 ```
 
-`--network host` is what lets the container reach the app on `localhost:<origin_port>`. Don't add it to the `kdef-plex` compose project: `scripts/deploy-plex.sh` rebuilds that on every deploy, and the tunnel should keep running when the app is down so visitors get Cloudflare's error page rather than nothing.
+Pin `<version>` to a release tag from Docker Hub. `--network host` is what lets the container reach the app on `localhost:<origin_port>`. Don't add it to the `kdef-plex` compose project: `scripts/deploy-plex.sh` rebuilds that on every deploy, and the tunnel should keep running when the app is down so visitors get Cloudflare's error page rather than nothing.
 
 ### Check
 

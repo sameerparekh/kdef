@@ -5,6 +5,8 @@
 variable "account_id" {
   type        = string
   description = "Cloudflare account ID (the one WifiHaven uses). Any zone's overview sidebar shows it."
+  # Redacted in plan output: a repo variable is not masked in the public logs.
+  sensitive = true
 }
 
 variable "zone_name" {

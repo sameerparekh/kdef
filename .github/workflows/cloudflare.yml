@@ -22,11 +22,13 @@ on:
     paths:
       - 'infra/cloudflare/**'
       - '.github/workflows/cloudflare.yml'
+      - '.github/scripts/check-cloudflare-settings.sh'
   push:
     branches: [main]
     paths:
       - 'infra/cloudflare/**'
       - '.github/workflows/cloudflare.yml'
+      - '.github/scripts/check-cloudflare-settings.sh'
   workflow_dispatch:
 
 # One plan/apply at a time against the shared state. Never cancel: killing

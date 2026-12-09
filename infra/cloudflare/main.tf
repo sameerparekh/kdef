@@ -20,7 +20,7 @@
 # secret: the tunnel secret and its connector token.
 
 terraform {
-  required_version = ">= 1.6"
+  required_version = ">= 1.9" # variables.tf validation refers to another variable
 
   cloud {}
 
