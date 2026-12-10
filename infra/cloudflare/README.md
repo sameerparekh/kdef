@@ -14,7 +14,7 @@ Not managed here: the zone, Zero Trust onboarding (already done for WifiHaven on
 |---|---|
 | `zone_name`, `hostname`, `origin_port` | `terraform.tfvars` (committed) |
 | `account_id` | repo variable `CLOUDFLARE_ACCOUNT_ID` → `TF_VAR_account_id` |
-| `access_emails` | repo secret `TF_VAR_ACCESS_EMAILS` → `TF_VAR_access_emails`, a JSON list such as `["a@example.com","b@example.com"]` |
+| `access_emails` | repo secret `TF_VAR_ACCESS_EMAILS` → `TF_VAR_access_emails`, addresses separated by commas, spaces or newlines, such as `a@example.com,b@example.com` (a JSON list works too) |
 
 These stay out of the repo because it is public, and all are `sensitive`, so plans print them redacted.
 

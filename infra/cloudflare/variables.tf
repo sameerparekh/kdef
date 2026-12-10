@@ -29,15 +29,27 @@ variable "origin_port" {
   description = "Port the kdef app listens on, on the host where cloudflared runs (docs/deploy-plex.md: 8088)."
 }
 
+# A plain string rather than list(string): Terraform parses a list from the
+# environment as HCL, so a secret typed as `a@x.com,b@y.com` failed init with
+# "Invalid character". local.access_emails accepts commas, whitespace or
+# newlines between addresses, and a JSON list too.
 variable "access_emails" {
-  type        = list(string)
-  description = "The only identities Cloudflare Access lets through to var.hostname. JSON list in TF_VAR_access_emails."
+  type        = string
+  description = "The only identities Cloudflare Access lets through to var.hostname, separated by commas, spaces or newlines."
   # Redacted in plan output, which CI publishes on a public repo.
   sensitive = true
 
   validation {
-    condition     = length(var.access_emails) > 0
-    error_message = "access_emails must not be empty: an empty allow-list would lock everyone out."
+    condition = (
+      length(regexall("[^\\s,\\[\\]\"]+", var.access_emails)) > 0 &&
+      alltrue([for e in regexall("[^\\s,\\[\\]\"]+", var.access_emails) : can(regex("^[^@]+@[^@]+\\.[^@]+$", e))])
+    )
+    error_message = "access_emails must hold at least one address, and every entry must look like an email address. An empty allow-list would lock everyone out."
   }
+}
+
+locals {
+  # Every address in var.access_emails; separators and JSON brackets/quotes dropped.
+  access_emails = regexall("[^\\s,\\[\\]\"]+", var.access_emails)
 }
 

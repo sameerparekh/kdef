@@ -9,7 +9,7 @@ resource "cloudflare_zero_trust_access_policy" "kdef_allow" {
   decision   = "allow"
 
   include {
-    email = var.access_emails
+    email = local.access_emails
   }
 }
 
