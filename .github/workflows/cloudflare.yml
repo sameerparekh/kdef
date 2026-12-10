@@ -10,7 +10,7 @@ name: Cloudflare Terraform
 #   secret   R2_ACCESS_KEY_ID       R2 token for the state bucket
 #   secret   R2_SECRET_ACCESS_KEY
 #   secret   CLOUDFLARE_API_TOKEN   scoped Cloudflare token
-#   secret   TF_VAR_ACCESS_EMAILS   JSON list of allowed emails
+#   secret   TF_VAR_ACCESS_EMAILS   allowed emails, comma-separated
 #   variable CLOUDFLARE_ACCOUNT_ID  Cloudflare account ID
 #
 # A missing setting fails the run with a list of what is missing; it is never

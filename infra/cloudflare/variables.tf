@@ -41,15 +41,15 @@ variable "access_emails" {
 
   validation {
     condition = (
-      length(regexall("[^\\s,\\[\\]\"]+", var.access_emails)) > 0 &&
-      alltrue([for e in regexall("[^\\s,\\[\\]\"]+", var.access_emails) : can(regex("^[^@]+@[^@]+\\.[^@]+$", e))])
+      length(regexall("[^\\s,\\[\\]\"']+", var.access_emails)) > 0 &&
+      alltrue([for e in regexall("[^\\s,\\[\\]\"']+", var.access_emails) : can(regex("^[^@]+@[^@]+\\.[^@]+$", e))])
     )
     error_message = "access_emails must hold at least one address, and every entry must look like an email address. An empty allow-list would lock everyone out."
   }
 }
 
 locals {
-  # Every address in var.access_emails; separators and JSON brackets/quotes dropped.
-  access_emails = regexall("[^\\s,\\[\\]\"]+", var.access_emails)
+  # Every address in var.access_emails; separators, JSON brackets and quotes dropped.
+  access_emails = regexall("[^\\s,\\[\\]\"']+", var.access_emails)
 }
 
