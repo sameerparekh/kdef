@@ -55,7 +55,7 @@ Cloudflare dash → My Profile → API Tokens → Create Token → Custom token:
 | Zone | DNS | Edit |
 | Zone | Zone | Read |
 
-Account resources: only the account WifiHaven uses. Zone resources: only the zone in `zone_name`. Store it as the repo secret `CLOUDFLARE_API_TOKEN`.
+Account resources: only the account WifiHaven uses. The identity-provider permission is account-wide, so this token can also change the login methods WifiHaven's Access apps use. Zone resources: only the zone in `zone_name`. Store it as the repo secret `CLOUDFLARE_API_TOKEN`.
 
 ### 2. HCP Terraform workspace
 
@@ -69,6 +69,8 @@ In app.terraform.io, in the organization you pick: New workspace → CLI-driven 
    - Authorized JavaScript origins: `https://<team>.cloudflareaccess.com`
    - Authorized redirect URIs: `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`
 4. Store the client ID and secret as the repo secrets `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`.
+
+Before the first apply, check Zero Trust → Settings → Authentication. If the account already has a Google login method, tell whoever maintains this config: it should be imported (`terraform import`) rather than created again, or the login page will show two Google buttons.
 
 After the apply, Zero Trust → Settings → Authentication → Google → **Test** checks the client end to end.
 

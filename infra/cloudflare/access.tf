@@ -1,6 +1,7 @@
 # kdef has no passwords of its own, so Access is the only gate on the public
-# hostname. Visitors log in with a one-time PIN sent to their email (or another
-# identity provider configured in Zero Trust) and must be on var.access_emails.
+# hostname. Visitors log in with Google (identity.tf) or a one-time PIN, and
+# must be on var.access_emails either way. allowed_idps is left unset so both
+# methods are offered.
 
 resource "cloudflare_zero_trust_access_policy" "kdef_allow" {
   account_id = var.account_id

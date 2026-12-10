@@ -94,8 +94,8 @@ jobs:
           {
             echo '### Cloudflare plan'
             echo '```'
-            # Sensitive values (the allow-list, the tunnel secret and token)
-            # are redacted by Terraform; the summary is public on this repo.
+            # Sensitive values (account ID, allow-list, Google client, tunnel
+            # secret and token) are redacted by Terraform; the summary is public.
             cat plan.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
