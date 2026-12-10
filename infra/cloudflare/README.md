@@ -18,7 +18,7 @@ Not managed here: the zone, Zero Trust onboarding (already done for WifiHaven on
 
 These stay out of the repo because it is public, and all are `sensitive`, so plans print them redacted.
 
-`origin_port` is the port kdef publishes on the host: 8088 on the Plex host (`docs/deploy-plex.md`, `--port`). cloudflared runs on the host, so the origin is `localhost`.
+`origin_port` is the port kdef publishes on the host: 8088 on the Plex host (`docs/deploy-plex.md`, `--port`). cloudflared runs with host networking, so the origin is `localhost`.
 
 ## State: Cloudflare R2
 
@@ -79,9 +79,13 @@ Merge the PR; the `Apply` job creates the tunnel, DNS record and Access app.
 
 ## cloudflared on the host
 
-WifiHaven's connector was installed with `sudo cloudflared service install <token>`, which owns the unit name `cloudflared.service`. **Do not run `cloudflared service install` for kdef**: it targets the same unit and would replace or clash with WifiHaven's. Run kdef's connector as its own unit (recommended) or as a container. Two connectors on one host are fine; each picks its own free metrics port. cloudflared also reads `/etc/cloudflared/config.yml` by default if it exists, so check it is absent (`ls /etc/cloudflared/`); WifiHaven's token-based install doesn't create one.
+kdef's connector runs in Docker, as its own compose project `kdef-cloudflared` (`cloudflared/compose.yml`), the same way the Lutron connector runs on this host. It needs no sudo or apt package (Docker is already there for the app, and `scripts/deploy-plex.sh` never runs sudo), and it upgrades by bumping the pinned image tag in a PR. It is separate from the `kdef-plex` app project, which every deploy rebuilds, so the tunnel stays up while the app restarts. Host networking lets it reach the app on `localhost:<origin_port>`.
 
-Get the token on a machine with the R2 key pair:
+WifiHaven's connector is a systemd service (`cloudflared.service`); nothing here touches it. Don't run `cloudflared service install` for kdef: that command only knows that one unit name. Two or three connectors on one host are fine; each picks its own free metrics port.
+
+### 1. Get the token
+
+On a machine with the R2 key pair:
 
 ```sh
 cd infra/cloudflare
@@ -93,36 +97,22 @@ terraform output -raw tunnel_token
 
 `terraform output` only reads state, so it needs no Cloudflare token or other variables.
 
-### Option A: systemd unit (recommended)
+### 2. Start the connector on the Plex host
 
-Same cloudflared binary WifiHaven uses (from https://pkg.cloudflare.com, kept current by `apt upgrade`). On the host:
-
-```sh
-sudo install -d -m 0755 /etc/cloudflared
-sudo install -m 0600 /dev/null /etc/cloudflared/kdef.env
-sudo sh -c 'printf "TUNNEL_TOKEN=%s\n" "<token>" > /etc/cloudflared/kdef.env'
-sudo cp cloudflared-kdef.service /etc/systemd/system/cloudflared-kdef.service   # from this directory
-sudo systemctl daemon-reload
-sudo systemctl enable --now cloudflared-kdef
-systemctl status cloudflared-kdef cloudflared   # both active; cloudflared is WifiHaven's
-journalctl -u cloudflared-kdef -n 50            # "Registered tunnel connection" x4
-```
-
-Type the token in an interactive shell with a leading space or `HISTCONTROL=ignorespace` set, or paste it with an editor (`sudoedit /etc/cloudflared/kdef.env`), so it doesn't land in shell history. The unit reads it from the env file, so it is not on the command line or in `ps`.
-
-### Option B: container
+Deploy `main` first (`scripts/deploy-plex.sh`) so `~/kdef/src` has `infra/cloudflare/cloudflared/compose.yml`. Then, on the host:
 
 ```sh
-docker run -d --name kdef-cloudflared --restart unless-stopped --network host \
-  --env-file /etc/cloudflared/kdef.env \
-  cloudflare/cloudflared:<version> tunnel --no-autoupdate run
+install -m 0600 /dev/null ~/kdef/cloudflared.env
+nano ~/kdef/cloudflared.env          # one line: TUNNEL_TOKEN=<token>
+docker compose -f ~/kdef/src/infra/cloudflare/cloudflared/compose.yml up -d
+docker compose -f ~/kdef/src/infra/cloudflare/cloudflared/compose.yml logs -f   # expect "Registered tunnel connection" x4
 ```
 
-Pin `<version>` to a release tag from Docker Hub. `--network host` is what lets the container reach the app on `localhost:<origin_port>`. Don't add it to the `kdef-plex` compose project: `scripts/deploy-plex.sh` rebuilds that on every deploy, and the tunnel should keep running when the app is down so visitors get Cloudflare's error page rather than nothing.
+The env file sits outside `~/kdef/src`, which each deploy replaces, and an editor keeps the token out of shell history. Re-run the `up -d` line after a deploy that changes `compose.yml` (e.g. an image bump); otherwise the container keeps running across deploys and reboots (`restart: unless-stopped`).
 
 ### Check
 
 - `curl -sI https://<hostname>` from anywhere returns a redirect to `<team>.cloudflareaccess.com` (Access is in front).
 - In a browser, log in with Google (or a one-time PIN) as an allowed email; the quiz loads. Any other email is refused.
-- Cloudflare dash → Zero Trust → Networks → Tunnels: `kdef-home` is Healthy and `wifihaven-home` is unchanged.
+- Cloudflare dash → Zero Trust → Networks → Tunnels: `kdef-home` is Healthy and the other tunnels are unchanged.
 

@@ -18,7 +18,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "kdef" {
   tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.kdef.id
 
   config {
-    # cloudflared runs on the host itself (README.md), so the app is on localhost.
+    # cloudflared runs with host networking (cloudflared/compose.yml), so the app is on localhost.
     ingress_rule {
       hostname = var.hostname
       service  = "http://localhost:${var.origin_port}"

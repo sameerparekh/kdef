@@ -1,0 +1,28 @@
+# kdef's cloudflared connector (tunnel kdef-home), as its own compose project,
+# like the Lutron connector on the same host. Run it on the Plex host with:
+#
+#   docker compose -f ~/kdef/src/infra/cloudflare/cloudflared/compose.yml up -d
+#
+# It is deliberately not part of the `kdef-plex` app project, which
+# scripts/deploy-plex.sh rebuilds on every deploy: the connector keeps running
+# while the app restarts, so visitors get Cloudflare's error page, not nothing.
+#
+# The token lives in ~/kdef/cloudflared.env (TUNNEL_TOKEN=..., mode 0600),
+# outside ~/kdef/src, which each deploy replaces (infra/cloudflare/README.md).
+
+name: kdef-cloudflared
+
+services:
+  cloudflared:
+    # Pinned; bump by hand. Tags: https://hub.docker.com/r/cloudflare/cloudflared/tags
+    image: cloudflare/cloudflared:2026.12.0
+    # The image binds its metrics/debug server to 0.0.0.0, which host
+    # networking would expose to the LAN; keep it on loopback (port 0 = any free).
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:0 run
+    env_file: ${HOME}/kdef/cloudflared.env
+    # Host networking so the ingress origin http://localhost:8088 (tunnel.tf)
+    # reaches the app's published port.
+    network_mode: host
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
