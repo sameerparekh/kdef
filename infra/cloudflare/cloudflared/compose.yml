@@ -16,9 +16,13 @@ services:
   cloudflared:
     # Pinned; bump by hand. Tags: https://hub.docker.com/r/cloudflare/cloudflared/tags
     image: cloudflare/cloudflared:2026.12.0
-    command: tunnel --no-autoupdate run
+    # The image binds its metrics/debug server to 0.0.0.0, which host
+    # networking would expose to the LAN; keep it on loopback (port 0 = any free).
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:0 run
     env_file: ${HOME}/kdef/cloudflared.env
     # Host networking so the ingress origin http://localhost:8088 (tunnel.tf)
     # reaches the app's published port.
     network_mode: host
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
