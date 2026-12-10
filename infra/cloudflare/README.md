@@ -20,15 +20,21 @@ These stay out of the repo because it is public, and all are `sensitive`, so pla
 
 `origin_port` is the port kdef publishes on the host: 8088 on the Plex host (`docs/deploy-plex.md`, `--port`). cloudflared runs on the host, so the origin is `localhost`.
 
-## State: HCP Terraform
+## State: Cloudflare R2
 
-The empty `cloud {}` block in `main.tf` takes its settings from the environment:
+State lives in the R2 bucket `kdef-terraform-state` at `infra/cloudflare/terraform.tfstate`, through Terraform's S3 backend (`main.tf`). The bucket is created by hand, because it has to exist before the first `terraform init`. Settings come from the environment:
 
-- `TF_CLOUD_ORGANIZATION`: repo variable of the same name (the WifiHaven org works; this config has its own workspace).
-- `TF_WORKSPACE`: `kdef-cloudflare`, set in `.github/workflows/cloudflare.yml`.
-- `TF_TOKEN_app_terraform_io`: repo secret `TF_API_TOKEN`.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`: an R2 API token for that bucket. In CI these are the secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
+- `AWS_ENDPOINT_URL_S3`: `https://<account-id>.r2.cloudflarestorage.com`. CI builds it from the `CLOUDFLARE_ACCOUNT_ID` variable, so the account ID stays out of the repo.
 
-The workspace must be in **Local** execution mode, so HCP only stores state and the lock and the Cloudflare token never leaves GitHub. The state holds a secret (the tunnel secret and connector token), so keep workspace access to yourself.
+Locking uses Terraform's lock file (`use_lockfile`, Terraform 1.10+): a `.tflock` object next to the state, created with a conditional write. The workflow also runs one job at a time. If a run is killed mid-apply, the lock object can stay behind; `terraform force-unlock <id>` removes it.
+
+The state holds a secret (the tunnel secret and connector token), so keep the bucket private and its token scoped to it.
+
+Two R2 rules for this bucket, from the R2 research in WifiHaven issue #3037:
+
+- **No R2 Bucket Locks** on it. With one, a conflicting write gets HTTP 409 instead of the 412 that Terraform reads as "locked", so locking breaks.
+- **No lifecycle expiry** on it. R2 has no object versioning, so there is no undo for a lost or overwritten state; `terraform state pull > backup.tfstate` before risky changes is the safety net.
 
 ## CI
 
@@ -55,16 +61,17 @@ Cloudflare dash → My Profile → API Tokens → Create Token → Custom token:
 
 Account resources: only the account WifiHaven uses. Zone resources: only the zone in `zone_name`. Store it as the repo secret `CLOUDFLARE_API_TOKEN`.
 
-### 2. HCP Terraform workspace
+### 2. R2 bucket and token
 
-In app.terraform.io, in the organization you pick: New workspace → CLI-driven → name `kdef-cloudflare`. Then Settings → General → Execution mode → **Local**. Create an API token (a team token scoped to that organization, or a user token) for the `TF_API_TOKEN` secret.
+1. Cloudflare dash → R2 → Create bucket → `kdef-terraform-state` (default location, no public access, no bucket lock or lifecycle rules).
+2. R2 → Manage API tokens → Create API token → **Object Read & Write**, applied to the bucket `kdef-terraform-state` only. Copy the Access Key ID and Secret Access Key into the secrets `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`.
 
 ### 3. GitHub repo settings
 
 Settings → Secrets and variables → Actions:
 
-- Secrets: `TF_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, `TF_VAR_ACCESS_EMAILS`.
-- Variables: `CLOUDFLARE_ACCOUNT_ID`, `TF_CLOUD_ORGANIZATION`.
+- Secrets: `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `TF_VAR_ACCESS_EMAILS`.
+- Variable: `CLOUDFLARE_ACCOUNT_ID`.
 
 ### 4. Apply
 
@@ -74,12 +81,12 @@ Merge the PR; the `Apply` job creates the tunnel, DNS record and Access app.
 
 WifiHaven's connector was installed with `sudo cloudflared service install <token>`, which owns the unit name `cloudflared.service`. **Do not run `cloudflared service install` for kdef**: it targets the same unit and would replace or clash with WifiHaven's. Run kdef's connector as its own unit (recommended) or as a container. Two connectors on one host are fine; each picks its own free metrics port. cloudflared also reads `/etc/cloudflared/config.yml` by default if it exists, so check it is absent (`ls /etc/cloudflared/`); WifiHaven's token-based install doesn't create one.
 
-Get the token on a machine with HCP access:
+Get the token on a machine with the R2 key pair:
 
 ```sh
 cd infra/cloudflare
-export TF_CLOUD_ORGANIZATION=<org> TF_WORKSPACE=kdef-cloudflare
-terraform login            # once, or export TF_TOKEN_app_terraform_io
+export AWS_ACCESS_KEY_ID=<r2-key-id> AWS_SECRET_ACCESS_KEY=<r2-secret>
+export AWS_ENDPOINT_URL_S3=https://<account-id>.r2.cloudflarestorage.com
 terraform init
 terraform output -raw tunnel_token
 ```

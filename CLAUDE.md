@@ -11,7 +11,7 @@ An adaptive quiz: a player sees a face from the KDEF dataset and picks one of 7 
 - Everything lives in Postgres, including the images. On first startup (empty `images` table) the server loads them from `KDEF_DIR`.
 - **KDEF images are licensed for non-commercial research. Never commit them** (`.gitignore` blocks `*.jpg` outside test fixtures). `seed/angles.csv` is metadata only.
 - The Plex host (`plex.lan`) is deployed with `scripts/deploy-plex.sh` (compose project `kdef-plex`, port 8088, photos on a read-only NFS mount at `/mnt/brenn`; it never runs sudo or deletes the volume). → [`docs/deploy-plex.md`](docs/deploy-plex.md)
-- Public access: `infra/cloudflare` (Terraform, HCP Terraform workspace `kdef-cloudflare`) gives the Plex deploy a public hostname through its own Cloudflare Tunnel `kdef-home`, behind a Cloudflare Access email allow-list. The WifiHaven tunnel on the same host is separate and not managed here. `.github/workflows/cloudflare.yml` plans on PRs and applies on merge. → [`infra/cloudflare/README.md`](infra/cloudflare/README.md)
+- Public access: `infra/cloudflare` (Terraform, state in the R2 bucket `kdef-terraform-state`) gives the Plex deploy a public hostname through its own Cloudflare Tunnel `kdef-home`, behind a Cloudflare Access email allow-list. The WifiHaven tunnel on the same host is separate and not managed here. `.github/workflows/cloudflare.yml` plans on PRs and applies on merge. → [`infra/cloudflare/README.md`](infra/cloudflare/README.md)
 - A Render deploy may come later. Keep config env-driven and do not depend on a filesystem once the images are seeded.
 
 ## Layout

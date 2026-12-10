@@ -13,17 +13,30 @@
 # done once in the dash and shared with WifiHaven), the API tokens, or
 # cloudflared on the host (README.md).
 #
-# State: HCP Terraform (the `cloud {}` block), its own workspace. Organization
-# and workspace come from TF_CLOUD_ORGANIZATION / TF_WORKSPACE, auth from
-# TF_TOKEN_app_terraform_io. The workspace runs in Local execution mode: HCP
-# stores state and the lock, and plan/apply run on the GitHub runner (or your
-# machine) with the Cloudflare token from the environment. The state holds
-# secrets: the tunnel secret and its connector token.
+# State: Cloudflare R2 through the S3 backend (README.md). The bucket is made by
+# hand (it has to exist before the first init). The endpoint holds the account
+# ID, so it comes from AWS_ENDPOINT_URL_S3 rather than this file, and the R2
+# key pair from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY. Locking uses a lock
+# object next to the state (use_lockfile), which relies on R2's conditional
+# writes. The state holds secrets: the tunnel secret and its connector token.
 
 terraform {
-  required_version = ">= 1.9" # variables.tf validation refers to another variable
+  # 1.9: variables.tf validation refers to another variable. 1.10: use_lockfile.
+  required_version = ">= 1.10"
 
-  cloud {}
+  backend "s3" {
+    bucket = "kdef-terraform-state"
+    key    = "infra/cloudflare/terraform.tfstate"
+    region = "auto"
+
+    use_lockfile                = true
+    use_path_style              = true
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_s3_checksum            = true
+  }
 
   required_providers {
     cloudflare = {
