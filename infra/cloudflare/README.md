@@ -64,7 +64,7 @@ In app.terraform.io, in the organization you pick: New workspace → CLI-driven 
 ### 3. Google OAuth client
 
 1. Find your Zero Trust team domain: Zero Trust → Settings → Custom Pages (or Team and Resources) shows `<team>.cloudflareaccess.com`.
-2. Google Cloud console → pick or create a project → Google Auth Platform (formerly APIs & Services → OAuth consent screen): audience **External**, app name e.g. `kdef`, your support email. Publish the app ("In production"); the only scopes Access asks for are the basic `openid`, `email` and `profile`, which need no verification. (Left in Testing, only listed test users can log in and sessions expire after 7 days.)
+2. Google Cloud console → pick or create a project → Google Auth Platform (formerly APIs & Services → OAuth consent screen): audience **External**, an app name that covers all your Zero Trust logins (e.g. `Cloudflare Access`), not just kdef, your support email. Publish the app ("In production"); the only scopes Access asks for are the basic `openid`, `email` and `profile`, which need no verification. (Left in Testing, only listed test users can log in and sessions expire after 7 days.)
 3. Google Auth Platform → Clients → Create client (or APIs & Services → Credentials → OAuth client ID) → **Web application**:
    - Authorized JavaScript origins: `https://<team>.cloudflareaccess.com`
    - Authorized redirect URIs: `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`
