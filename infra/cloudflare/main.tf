@@ -11,7 +11,7 @@
 # Does NOT manage: the zone itself, the account's login methods (Google and
 # One-time PIN, set up by hand in Zero Trust and shared by every Access app), Zero Trust onboarding (team name + plan,
 # done once in the dash and shared with WifiHaven), the API tokens, or
-# cloudflared on the host (README.md).
+# the connector on the host (cloudflared/compose.yml, README.md).
 #
 # State: Cloudflare R2 through the S3 backend (README.md). The bucket is made by
 # hand (it has to exist before the first init). The endpoint holds the account
