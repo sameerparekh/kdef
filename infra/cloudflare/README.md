@@ -4,7 +4,7 @@ This Terraform puts kdef, running on the home (Plex) server, on a public hostnam
 
 - **Tunnel** `kdef-home` (`tunnel.tf`), dedicated to kdef. It is remotely managed: its ingress (`hostname` → `http://localhost:<origin_port>`, everything else → 404) lives in Cloudflare, so the host only needs the connector token. The WifiHaven tunnel (`wifihaven-home`, in the wifihaven repo) on the same host is not touched by anything here.
 - **DNS**: a proxied CNAME `hostname` → `<tunnel-id>.cfargotunnel.com` (`tunnel.tf`).
-- **Access** (`access.tf`): a self-hosted Access app on `hostname` with one allow policy for the emails in `access_emails`. kdef itself has no passwords, so this is the only gate. Visitors log in with whatever login methods are enabled in Zero Trust → Settings → Authentication; enable **One-time PIN** there if it isn't already, so the allowed addresses get a code by email. Sessions last 30 days (`session_duration`).
+- **Access** (`access.tf`): a self-hosted Access app on `hostname` with one allow policy for the emails in `access_emails`. kdef itself has no passwords, so this is the only gate. Visitors log in with **Google** (`identity.tf`) or, as a fallback, a **One-time PIN** emailed to them. Both must be on the allow-list either way. Google is managed here; One-time PIN is enabled in the dash (Zero Trust → Settings → Authentication) if it isn't already. Identity providers are account-wide, so the Google login also appears on WifiHaven's Access apps; their own policies still decide who gets in. Sessions last 30 days (`session_duration`).
 
 Not managed here: the zone, Zero Trust onboarding (already done for WifiHaven on the same account), the API tokens, and cloudflared on the host (below).
 
@@ -15,8 +15,9 @@ Not managed here: the zone, Zero Trust onboarding (already done for WifiHaven on
 | `zone_name`, `hostname`, `origin_port` | `terraform.tfvars` (committed) |
 | `account_id` | repo variable `CLOUDFLARE_ACCOUNT_ID` → `TF_VAR_account_id` |
 | `access_emails` | repo secret `TF_VAR_ACCESS_EMAILS` → `TF_VAR_access_emails`, a JSON list such as `["a@example.com","b@example.com"]` |
+| `google_client_id`, `google_client_secret` | repo secrets `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` |
 
-`account_id` and `access_emails` stay out of the repo because it is public. Both are `sensitive`, so plans print them redacted.
+These stay out of the repo because it is public, and all are `sensitive`, so plans print them redacted.
 
 `origin_port` is the port kdef publishes on the host: 8088 on the Plex host (`docs/deploy-plex.md`, `--port`). cloudflared runs on the host, so the origin is `localhost`.
 
@@ -50,6 +51,7 @@ Cloudflare dash → My Profile → API Tokens → Create Token → Custom token:
 |---|---|---|
 | Account | Cloudflare Tunnel | Edit |
 | Account | Access: Apps and Policies | Edit |
+| Account | Access: Organizations, Identity Providers, and Groups | Edit |
 | Zone | DNS | Edit |
 | Zone | Zone | Read |
 
@@ -59,16 +61,27 @@ Account resources: only the account WifiHaven uses. Zone resources: only the zon
 
 In app.terraform.io, in the organization you pick: New workspace → CLI-driven → name `kdef-cloudflare`. Then Settings → General → Execution mode → **Local**. Create an API token (a team token scoped to that organization, or a user token) for the `TF_API_TOKEN` secret.
 
-### 3. GitHub repo settings
+### 3. Google OAuth client
+
+1. Find your Zero Trust team domain: Zero Trust → Settings → Custom Pages (or Team and Resources) shows `<team>.cloudflareaccess.com`.
+2. Google Cloud console → pick or create a project → Google Auth Platform (formerly APIs & Services → OAuth consent screen): audience **External**, app name e.g. `kdef`, your support email. Publish the app ("In production"); the only scopes Access asks for are the basic `openid`, `email` and `profile`, which need no verification. (Left in Testing, only listed test users can log in and sessions expire after 7 days.)
+3. Google Auth Platform → Clients → Create client (or APIs & Services → Credentials → OAuth client ID) → **Web application**:
+   - Authorized JavaScript origins: `https://<team>.cloudflareaccess.com`
+   - Authorized redirect URIs: `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`
+4. Store the client ID and secret as the repo secrets `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`.
+
+After the apply, Zero Trust → Settings → Authentication → Google → **Test** checks the client end to end.
+
+### 4. GitHub repo settings
 
 Settings → Secrets and variables → Actions:
 
-- Secrets: `TF_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, `TF_VAR_ACCESS_EMAILS`.
+- Secrets: `TF_API_TOKEN`, `CLOUDFLARE_API_TOKEN`, `TF_VAR_ACCESS_EMAILS`, `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`.
 - Variables: `CLOUDFLARE_ACCOUNT_ID`, `TF_CLOUD_ORGANIZATION`.
 
-### 4. Apply
+### 5. Apply
 
-Merge the PR; the `Apply` job creates the tunnel, DNS record and Access app.
+Merge the PR; the `Apply` job creates the tunnel, DNS record, Google login and Access app.
 
 ## cloudflared on the host
 
@@ -116,6 +129,6 @@ Pin `<version>` to a release tag from Docker Hub. `--network host` is what lets 
 ### Check
 
 - `curl -sI https://<hostname>` from anywhere returns a redirect to `<team>.cloudflareaccess.com` (Access is in front).
-- In a browser, log in with an allowed email; the quiz loads. Any other email is refused.
+- In a browser, log in with Google (or a one-time PIN) as an allowed email; the quiz loads. Any other email is refused.
 - Cloudflare dash → Zero Trust → Networks → Tunnels: `kdef-home` is Healthy and `wifihaven-home` is unchanged.
 

@@ -8,6 +8,8 @@ missing=()
 [[ -n "${TF_TOKEN_app_terraform_io:-}" ]] || missing+=("secret TF_API_TOKEN")
 [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]] || missing+=("secret CLOUDFLARE_API_TOKEN")
 [[ -n "${TF_VAR_access_emails:-}" ]] || missing+=("secret TF_VAR_ACCESS_EMAILS")
+[[ -n "${TF_VAR_google_client_id:-}" ]] || missing+=("secret GOOGLE_OAUTH_CLIENT_ID")
+[[ -n "${TF_VAR_google_client_secret:-}" ]] || missing+=("secret GOOGLE_OAUTH_CLIENT_SECRET")
 [[ -n "${TF_VAR_account_id:-}" ]] || missing+=("variable CLOUDFLARE_ACCOUNT_ID")
 [[ -n "${TF_CLOUD_ORGANIZATION:-}" ]] || missing+=("variable TF_CLOUD_ORGANIZATION")
 
