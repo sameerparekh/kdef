@@ -1,0 +1,113 @@
+name: Cloudflare Terraform
+
+# Plans infra/cloudflare on PRs and applies it on merge to main.
+#
+# State and its lock live in the R2 bucket kdef-terraform-state (the s3
+# backend in infra/cloudflare/main.tf); plan/apply run here with the Cloudflare
+# token from repo secrets.
+#
+# Repo settings this needs (infra/cloudflare/README.md):
+#   secret   R2_ACCESS_KEY_ID       R2 token for the state bucket
+#   secret   R2_SECRET_ACCESS_KEY
+#   secret   CLOUDFLARE_API_TOKEN   scoped Cloudflare token
+#   secret   TF_VAR_ACCESS_EMAILS   allowed emails, comma-separated
+#   variable CLOUDFLARE_ACCOUNT_ID  Cloudflare account ID
+#
+# A missing setting fails the run with a list of what is missing; it is never
+# a silent skip (docs/process/no-dark-by-default.md). PRs from forks get no
+# secrets, so for them only fmt + validate run.
+
+on:
+  pull_request:
+    paths:
+      - 'infra/cloudflare/**'
+      - '.github/workflows/cloudflare.yml'
+      - '.github/scripts/check-cloudflare-settings.sh'
+  push:
+    branches: [main]
+    paths:
+      - 'infra/cloudflare/**'
+      - '.github/workflows/cloudflare.yml'
+      - '.github/scripts/check-cloudflare-settings.sh'
+  workflow_dispatch:
+
+# One plan/apply at a time against the shared state. Never cancel: killing
+# `terraform apply` mid-run can leave the state lock object behind.
+concurrency:
+  group: cloudflare-terraform
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+
+defaults:
+  run:
+    working-directory: infra/cloudflare
+
+jobs:
+  validate:
+    name: fmt + validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: '1.15.3', terraform_wrapper: false }
+      - run: terraform fmt -check -diff -recursive
+      - run: |
+          terraform init -backend=false
+          terraform validate
+
+  plan:
+    name: Plan
+    needs: validate
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Only plan/apply get these: Terraform parses every TF_VAR_* it sees, and an
+    # unset secret (empty string) is not a valid list, which breaks validate.
+    env: &tf-env
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_ENDPOINT_URL_S3: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_access_emails: ${{ secrets.TF_VAR_ACCESS_EMAILS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: '1.15.3', terraform_wrapper: false }
+      - name: Check settings
+        run: ../../.github/scripts/check-cloudflare-settings.sh
+      - run: terraform init
+      - name: terraform plan
+        run: |
+          set -o pipefail
+          terraform plan -no-color | tee plan.txt
+          {
+            echo '### Cloudflare plan'
+            echo '```'
+            # Sensitive values (account ID, allow-list, tunnel secret and
+            # token) are redacted by Terraform; the summary is public.
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: Apply
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env: *tf-env
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: { terraform_version: '1.15.3', terraform_wrapper: false }
+      - name: Check settings
+        run: ../../.github/scripts/check-cloudflare-settings.sh
+      - run: terraform init
+      - run: terraform apply -auto-approve
