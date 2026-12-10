@@ -41,17 +41,3 @@ variable "access_emails" {
   }
 }
 
-# Google OAuth client for Access login (identity.tf). CI passes them as
-# TF_VAR_google_client_id / TF_VAR_google_client_secret from repo secrets.
-
-variable "google_client_id" {
-  type        = string
-  description = "OAuth client ID of the Google Cloud web client used for Access login."
-  sensitive   = true
-}
-
-variable "google_client_secret" {
-  type        = string
-  description = "OAuth client secret of that client."
-  sensitive   = true
-}

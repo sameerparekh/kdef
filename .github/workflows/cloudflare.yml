@@ -10,7 +10,6 @@ name: Cloudflare Terraform
 #   secret   TF_API_TOKEN           HCP Terraform API token
 #   secret   CLOUDFLARE_API_TOKEN   scoped Cloudflare token
 #   secret   TF_VAR_ACCESS_EMAILS   JSON list of allowed emails
-#   secret   GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET  Google login
 #   variable CLOUDFLARE_ACCOUNT_ID  Cloudflare account ID
 #   variable TF_CLOUD_ORGANIZATION  HCP Terraform organization
 #
@@ -78,8 +77,6 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       TF_VAR_account_id: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       TF_VAR_access_emails: ${{ secrets.TF_VAR_ACCESS_EMAILS }}
-      TF_VAR_google_client_id: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
-      TF_VAR_google_client_secret: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
@@ -94,8 +91,8 @@ jobs:
           {
             echo '### Cloudflare plan'
             echo '```'
-            # Sensitive values (account ID, allow-list, Google client, tunnel
-            # secret and token) are redacted by Terraform; the summary is public.
+            # Sensitive values (account ID, allow-list, tunnel secret and
+            # token) are redacted by Terraform; the summary is public.
             cat plan.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
